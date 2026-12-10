@@ -140,7 +140,7 @@ img{max-width:100%}
 <a class="brand" href="../"><img class="logo" src="../assets/logo-192.png" alt="" width="60" height="60"><b>台灣釣點地圖</b></a>
 <p class="kicker" id="cd-kick">您的 15 天金勾兌換碼</p>
 <p class="cd-code" id="cd-code"></p>
-<div class="acts"><button class="btn primary" id="cd-copy" type="button">複製</button><a class="btn" id="cd-go" rel="noopener">點這裡兌換</a></div>
+<div class="acts"><button class="btn primary" id="cd-copy" type="button">複製</button><a class="btn" id="cd-go" rel="noopener">點這裡兌換</a><button class="btn primary" id="cd-ios" type="button" hidden>換成 App Store 優惠代碼</button><button class="btn" id="cd-share" type="button" hidden>分享給朋友</button></div>
 <p class="hint" id="cd-hint"></p>
 <p class="hint" id="cd-how">也可以在 App 裡兌換：打開台灣釣點地圖，點右上角<b>工具箱</b>裡的<b>皇冠</b>（舊版是首頁的皇冠），往下拉點<b>「輸入兌換碼」</b>，貼上代碼。</p>
 </main>
@@ -148,7 +148,7 @@ img{max-width:100%}
 </div>
 <script>
 (function () {
-  var C = {"ios": "6812255450"}, $ = function (id) { return document.getElementById(id); };
+  var C = {"ios": "6812255450", "up": "https://script.google.com/macros/s/AKfycbzUMJ-xbO4akxuK1DbWk62ZKy9pKZeHzT-L-Z1UGLXgrl3FqmeEO7qm1GikSOAbp1gI/exec", "name": "\u53f0\u7063\u91e3\u9ede\u5730\u5716"}, $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search);
   var code = (q.get("c") || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 40);
   var android = q.get("p") === "android", inApp = q.get("p") === "app";
@@ -161,12 +161,84 @@ img{max-width:100%}
   }
   $("cd-code").textContent = code;
   if (inApp) {
-    $("cd-go").hidden = true;
-    $("cd-kick").textContent = "15 天金勾兌換碼（Android、iPhone 都能用）";
-    $("cd-how").innerHTML = "在 App 裡兌換：先把台灣釣點地圖<b>更新到最新版</b>（舊版不能兌換），點右上角<b>工具箱</b>裡的<b>皇冠</b>，" +
-      "往下拉點<b>「輸入兌換碼」</b>，貼上代碼。iPhone 會接著打開 App Store，按「兌換」就好。";
+    /* 只給這支手機要看的（2026-12-10 使用者：「很多人根本不懂，不要寫如果你是安卓／蘋果」）：不寫平台名稱、各自一顆主按鈕 */
+    $("cd-kick").textContent = "送你 15 天金勾";
+    $("cd-share").hidden = false;
+    var ua = navigator.userAgent || "", ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (q.get("k") === "1") {
+      /* App 帶 k=1（2026-12-10 使用者：「他換過了點下去才知道，他可能想分享給安卓朋友」）：自己用不了 → 只給分享，碼保持兩邊都能用 */
+      $("cd-kick").textContent = "送朋友 15 天金勾";
+      $("cd-go").hidden = true;
+      $("cd-copy").hidden = true;
+      $("cd-share").classList.add("primary");
+      $("cd-how").textContent = "你最近用過金勾了，這組送給一起釣魚的朋友吧。";
+    } else if (ios) {
+      /* iPhone（2026-12-10 Apple 3.1.1）：App 裡不收自己的碼 → 這頁換成 App Store 優惠代碼（後台 giftSrvRedeemIos，跟 App 同一套） */
+      $("cd-go").hidden = true;
+      $("cd-copy").hidden = true;
+      $("cd-ios").hidden = false;
+      $("cd-how").textContent = "自己用：按上面的按鈕，再到 App Store 按「兌換」。想送朋友就直接按「分享給朋友」，不用先換。";
+    } else if (/Android/.test(ua)) {
+      $("cd-go").href = "../at/redeem/?rc=" + encodeURIComponent(code);   // App Link 打開 App、碼自動帶入
+      $("cd-go").textContent = "打開 App 兌換";
+      $("cd-go").classList.add("primary");
+      $("cd-copy").classList.remove("primary");
+      $("cd-copy").hidden = true;
+      $("cd-how").textContent = "打不開的話，先把台灣釣點地圖更新到最新版。";
+    } else {                                                    // 電腦：叫他用手機開
+      $("cd-go").hidden = true;
+      $("cd-how").textContent = "用手機打開這一頁就能兌換。";
+    }
   }
-  $("cd-go").href = android ? "https://play.google.com/redeem?code=" + encodeURIComponent(code)
+  function devId() {                                            // 這個瀏覽器的代碼（後台照它擋重複兌換；不含個資）
+    try {
+      var d = localStorage.getItem("fm_web_dev");
+      if (!/^[0-9a-f]{32}$/.test(d || "")) {
+        var a = new Uint8Array(16); crypto.getRandomValues(a);
+        d = Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+        localStorage.setItem("fm_web_dev", d);
+      }
+      return d;
+    } catch (e) { return "0123456789abcdef0123456789abcdef"; }
+  }
+  var apple = "";
+  $("cd-ios").addEventListener("click", function () {
+    var b = this;
+    if (apple) { location.href = apple; return; }
+    if (!C.up) { $("cd-hint").textContent = "現在換不了，晚一點再試。"; return; }
+    var m = /OS (\d+)_(\d+)/.exec(navigator.userAgent || ""), osv = m ? m[1] + "." + m[2] : "";
+    b.disabled = true; b.textContent = "換成 App Store 代碼中…";
+    fetch(C.up, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                  body: JSON.stringify({ v: 1, kind: "gift", act: "redeem", plat: "ios-web", device: devId(), code: code, osv: osv }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        b.disabled = false;
+        if (r && r.redeemed && r.apple && /^https:\/\/apps\.apple\.com\//.test(r.link || "")) {
+          apple = r.link;
+          code = String(r.apple);
+          $("cd-code").textContent = code;
+          $("cd-kick").textContent = "App Store 優惠代碼（15 天金勾）";
+          b.textContent = "打開 App Store 兌換";
+          $("cd-share").textContent = "分享給 iPhone 朋友";   // 換成 App Store 代碼以後只有 iPhone 能用
+          $("cd-hint").textContent = "換好了！按上面的按鈕兌換。已經換過的話，分享給 iPhone 朋友。";
+          return;
+        }
+        b.textContent = "換成 App Store 優惠代碼";
+        if (r && r.why === "lock") { $("cd-hint").textContent = "這支 iPhone 最近換過了，3 個月後才能再換。這組碼沒有用掉，可以分享給朋友。"; return; }
+        $("cd-hint").textContent = (r && r.error) || "換不了，晚一點再試。";
+      })
+      .catch(function () { b.disabled = false; b.textContent = "換成 App Store 優惠代碼"; $("cd-hint").textContent = "網路有問題，晚一點再試。"; });
+  });
+  $("cd-share").addEventListener("click", function () {
+    var u = location.origin + location.pathname + "?c=" + encodeURIComponent(code) + "&p=app";
+    var t = "送你一組「" + C.name + "」15 天金勾兌換碼：" + code;
+    if (apple) { u = apple; t = "送你一組「" + C.name + "」App Store 優惠代碼（15 天金勾）：" + code; }
+    if (navigator.share) { navigator.share({ text: t, url: u }).catch(function () {}); return; }
+    var a = document.createElement("textarea"); a.value = t + String.fromCharCode(10) + u; document.body.appendChild(a); a.select();
+    try { document.execCommand("copy"); $("cd-hint").textContent = "連結複製好了，可以貼給朋友。"; } catch (e) { /* 長按選取 */ }
+    document.body.removeChild(a);
+  });
+  if (!inApp) $("cd-go").href = android ? "https://play.google.com/redeem?code=" + encodeURIComponent(code)
     : "https://apps.apple.com/redeem?ctx=offercodes&id=" + C.ios + "&code=" + encodeURIComponent(code);
   function done(ok) {
     $("cd-copy").textContent = ok ? "已複製 ✓" : "複製";
